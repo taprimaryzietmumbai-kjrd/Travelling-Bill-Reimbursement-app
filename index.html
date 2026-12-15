@@ -172,12 +172,13 @@ function billDateISO(raw){
 }
 function extractClaimAmount(text){
  const t=String(text).replace(/,/g,'');
- // Exact IRCTC label; the fare amount is printed after this label.
- let m=t.match(/Total\s+Amount\s+Paid\s*:?\s*(?:₹|Rs\.?\s*|INR\s*)?([0-9]+(?:\.[0-9]{1,2})?)/i);
- if(m)return Number(m[1]);
- m=t.match(/(?:grand\s+total|total\s+payable|invoice\s+total|net\s+amount)\s*:?\s*(?:₹|Rs\.?\s*|INR\s*)?([0-9]+(?:\.[0-9]{1,2})?)/i);
- if(m)return Number(m[1]);
- return billAmounts(t);
+ // Only accept amounts explicitly tied to a payment/total label.
+ const patterns=[
+  /Total\s+Amount\s+Paid\s*:?\s*(?:₹|Rs\.?\s*|INR\s*)?([0-9]+(?:\.[0-9]{1,2})?)/i,
+  /(?:grand\s+total|total\s+payable|invoice\s+total|net\s+amount|total\s+fare|amount\s+paid)\s*:?\s*(?:₹|Rs\.?\s*|INR\s*)?([0-9]+(?:\.[0-9]{1,2})?)/i
+ ];
+ for(const re of patterns){const m=t.match(re);if(m)return Number(m[1])}
+ return 0;
 }
 function extractJourneyDate(text){
  const t=String(text);
@@ -256,27 +257,34 @@ function addImportedJourney(route,date,amount,mode,fileName,boarding){
  addJourney();
  const row=document.querySelector('#journeys tr:last-child');
  if(!row)throw new Error('Could not create a journey row.');
- const cells=row.cells;
- const field=(cellIndex)=>cells[cellIndex]?.querySelector('input,select');
- // Map by the actual master-bill table columns, not by a brittle input count.
- const from=field(0),fromDate=field(1),to=field(3),toDate=field(4),kind=field(6);
- const fare=field(9),purpose=field(13),reference=field(15);
+ // Use the actual 16-column journey table. Input indexes are not stable
+ // because select controls and calculated cells are excluded from querySelectorAll('input').
+ const cellInput=(index)=>row.cells[index]?.querySelector('input,select')||null;
+ const departure=cellInput(0),departureDate=cellInput(1);
+ const arrival=cellInput(3),arrivalDate=cellInput(4);
+ const travelMode=cellInput(6),fareAmount=cellInput(9);
+ const purpose=cellInput(12),ticketReference=cellInput(14);
  if(route){
-  if(from)from.value=route.from||'';
-  if(to)to.value=route.to||'';
+  if(departure)departure.value=route.from||'';
+  if(arrival)arrival.value=route.to||'';
  }
  if(date){
-  if(fromDate)fromDate.value=date;
-  if(toDate)toDate.value=date;
+  if(departureDate)departureDate.value=date;
+  if(arrivalDate)arrivalDate.value=date;
  }
- // Cell 9 is the Railway/Steamer/Air fare amount.
- if(amount>0&&fare)fare.value=Number(amount).toFixed(2);
- if(kind){
+ if(fareAmount&&Number.isFinite(Number(amount))&&Number(amount)>0){
+  fareAmount.value=Number(amount).toFixed(2);
+ }
+ if(travelMode){
   const t=String(mode||'').toLowerCase();
-  kind.value=/air|flight/.test(t)?'Air':/train|rail|express/.test(t)?'Mail':/bus/.test(t)?'Passenger':'Road';
+  travelMode.value=/air|flight|indigo|6e-/.test(t)?'Air':/train|rail|express/.test(t)?'Mail':/bus/.test(t)?'Passenger':'Road';
  }
- if(purpose)purpose.value=boarding?'Flight '+(boarding.flight||'')+'; Gate '+(boarding.gate||'')+'; Seat '+(boarding.seat||'')+'; Boarding '+(boarding.boarding||'')+'; Departure '+(boarding.departure||''):'Travel claim imported from '+fileName+' · verify details';
- if(reference)reference.value=boarding?'Boarding pass · PNR '+(boarding.pnr||'not found')+' · '+fileName:'Imported attachment: '+fileName;
+ if(purpose)purpose.value=boarding
+  ?'Flight '+(boarding.flight||'')+'; Gate '+(boarding.gate||'')+'; Seat '+(boarding.seat||'')+'; Boarding '+(boarding.boarding||'')+'; Departure '+(boarding.departure||'')
+  :'Travel claim imported from '+fileName+' · verify details';
+ if(ticketReference)ticketReference.value=boarding
+  ?'Boarding pass · PNR '+(boarding.pnr||'not found')+' · '+fileName
+  :'Imported attachment: '+fileName;
  calc();
 }
 async function processAttachedBills(){
