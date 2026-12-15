@@ -256,16 +256,27 @@ function addImportedJourney(route,date,amount,mode,fileName,boarding){
  addJourney();
  const row=document.querySelector('#journeys tr:last-child');
  if(!row)throw new Error('Could not create a journey row.');
- const a=row.querySelectorAll('input'),sel=row.querySelector('select');
- if(a.length<13||!sel)throw new Error('Journey row structure mismatch: expected 13 input fields, found '+a.length+'.');
- if(route){a[0].value=route.from||'';a[3].value=route.to||''}
- if(date){a[1].value=date;a[4].value=date}
- // Do not infer a fare from advertisements or unrelated numbers on a boarding pass.
- if(amount>0)a[8].value=amount.toFixed(2);
- const t=String(mode||'').toLowerCase();
- sel.value=/air|flight/.test(t)?'Air':/train|rail|express/.test(t)?'Mail':/bus/.test(t)?'Passenger':'Road';
- a[11].value=boarding?'Flight '+(boarding.flight||'')+'; Gate '+(boarding.gate||'')+'; Seat '+(boarding.seat||'')+'; Boarding '+(boarding.boarding||'')+'; Departure '+(boarding.departure||''):'Travel claim imported from '+fileName+' · verify details';
- a[12].value=boarding?'Boarding pass · PNR '+(boarding.pnr||'not found')+' · '+fileName:'Imported attachment: '+fileName;
+ const cells=row.cells;
+ const field=(cellIndex)=>cells[cellIndex]?.querySelector('input,select');
+ // Map by the actual master-bill table columns, not by a brittle input count.
+ const from=field(0),fromDate=field(1),to=field(3),toDate=field(4),kind=field(6);
+ const fare=field(9),purpose=field(13),reference=field(15);
+ if(route){
+  if(from)from.value=route.from||'';
+  if(to)to.value=route.to||'';
+ }
+ if(date){
+  if(fromDate)fromDate.value=date;
+  if(toDate)toDate.value=date;
+ }
+ // Cell 9 is the Railway/Steamer/Air fare amount.
+ if(amount>0&&fare)fare.value=Number(amount).toFixed(2);
+ if(kind){
+  const t=String(mode||'').toLowerCase();
+  kind.value=/air|flight/.test(t)?'Air':/train|rail|express/.test(t)?'Mail':/bus/.test(t)?'Passenger':'Road';
+ }
+ if(purpose)purpose.value=boarding?'Flight '+(boarding.flight||'')+'; Gate '+(boarding.gate||'')+'; Seat '+(boarding.seat||'')+'; Boarding '+(boarding.boarding||'')+'; Departure '+(boarding.departure||''):'Travel claim imported from '+fileName+' · verify details';
+ if(reference)reference.value=boarding?'Boarding pass · PNR '+(boarding.pnr||'not found')+' · '+fileName:'Imported attachment: '+fileName;
  calc();
 }
 async function processAttachedBills(){
