@@ -213,12 +213,21 @@ function addImportedExpense(fileName,date,amount,reference){
  a[0].value=fileName;a[1].value=date||'';a[2].value=amount?amount.toFixed(2):'';a[3].value=reference||'Imported attachment – verify';calc();
 }
 function addImportedJourney(route,date,amount,mode,fileName){
- addJourney();const r=document.querySelector('#journeys tr:last-child'),a=r.querySelectorAll('input'),sel=r.querySelector('select');
- if(route){a[0].value=route.from;a[3].value=route.to}
+ addJourney();
+ const row=document.querySelector('#journeys tr:last-child');
+ if(!row)throw new Error('Could not create a journey row.');
+ const a=row.querySelectorAll('input'),sel=row.querySelector('select');
+ if(a.length<12||!sel)throw new Error('Journey row fields are incomplete; no extracted values were entered.');
+ if(route){a[0].value=route.from||'';a[3].value=route.to||''}
  if(date){a[1].value=date;a[4].value=date}
- if(amount)a[8].value=amount.toFixed(2);
- const t=String(mode||'').toLowerCase();sel.value=/air|flight/.test(t)?'Air':/train|rail|express/.test(t)?'Mail':'Road';
- a[12].value='Imported from '+fileName+' · verify details';calc();
+ // Journey row input order: stations/dates/times, class, fare count,
+ // road kilometres, road rate, purpose, ticket/receipt reference.
+ // The extracted ticket amount belongs in the fare amount field.
+ if(amount)a[7].value=amount.toFixed(2);
+ const t=String(mode||'').toLowerCase();
+ sel.value=/air|flight/.test(t)?'Air':/train|rail|express/.test(t)?'Mail':/bus/.test(t)?'Passenger':'Road';
+ a[11].value='Imported from '+fileName+' · verify details';
+ calc();
 }
 async function processAttachedBills(){
  if(billImportBusy)return;const files=[...(document.getElementById('billFiles').files||[])];if(!files.length){alert('Please attach one or more bills first.');return}
