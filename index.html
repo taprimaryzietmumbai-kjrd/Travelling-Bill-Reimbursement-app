@@ -158,7 +158,13 @@ async function readPdfBill(file){
  pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
  const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;let text='';
  for(let p=1;p<=Math.min(pdf.numPages,30);p++){const page=await pdf.getPage(p),c=await page.getTextContent();text+=c.items.map(x=>x.str).join(' ')+'\n'}
- if(text.trim().length<30)throw new Error('This PDF appears to be scanned; use a clear JPG/PNG image or text-searchable PDF.');
+ if(text.trim().length<30){
+  if(!window.Tesseract){await new Promise((resolve,reject)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';sc.onload=resolve;sc.onerror=()=>reject(new Error('OCR engine could not load for scanned PDF.'));document.head.append(sc)})}
+  let ocrText='';
+  for(let p=1;p<=Math.min(pdf.numPages,8);p++){const page=await pdf.getPage(p),viewport=page.getViewport({scale:1.6}),canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');canvas.width=viewport.width;canvas.height=viewport.height;await page.render({canvasContext:ctx,viewport}).promise;const result=await Tesseract.recognize(canvas,'eng');ocrText+=result.data.text+'\\n'}
+  text=ocrText;
+ }
+ if(text.trim().length<10)throw new Error('No readable text found. Please attach a clearer scan or photograph.');
  return text;
 }
 async function readImageBill(file){
