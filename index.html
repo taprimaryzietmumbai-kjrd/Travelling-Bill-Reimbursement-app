@@ -172,22 +172,23 @@ function billDateISO(raw){
 }
 function extractClaimAmount(text){
  const t=String(text).replace(/,/g,'');
- // IRCTC flight e-ticket: use the explicit total paid, never hotel-advertisement prices.
- let m=t.match(/Total\\s+Amount\\s+Paid\\s*:?\\s*(?:₹|Rs\\.?\\s*|INR\\s*)?([0-9]+(?:\\.[0-9]{1,2})?)/i);
+ // Exact IRCTC label; the fare amount is printed after this label.
+ let m=t.match(/Total\s+Amount\s+Paid\s*:?\s*(?:₹|Rs\.?\s*|INR\s*)?([0-9]+(?:\.[0-9]{1,2})?)/i);
  if(m)return Number(m[1]);
- m=t.match(/(?:grand\\s+total|total\\s+payable|invoice\\s+total|net\\s+amount)\\s*:?\\s*(?:₹|Rs\\.?\\s*|INR\\s*)?([0-9]+(?:\\.[0-9]{1,2})?)/i);
+ m=t.match(/(?:grand\s+total|total\s+payable|invoice\s+total|net\s+amount)\s*:?\s*(?:₹|Rs\.?\s*|INR\s*)?([0-9]+(?:\.[0-9]{1,2})?)/i);
  if(m)return Number(m[1]);
  return billAmounts(t);
 }
 function extractJourneyDate(text){
  const t=String(text);
- // Prefer actual departure date over booking/invoice date.
- let m=t.match(/(?:Departs?|Departure)\\s+[^\\n]{0,100}?(?:[0-2]?\\d:[0-5]\\d\\s*,?\\s*)?(\\d{1,2}[- ](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[- ,]+20\\d{2})/i);
+ // The IRCTC itinerary gives departure time and date on the same line.
+ let m=t.match(/(?:Departs?|Departure)\s+[^\n]{0,120}?(?:[0-2]?\d:[0-5]\d\s*,?\s*)?(\d{1,2}[- ](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[- ,]+20\d{2})/i);
  if(m){const d=billDateISO(m[1]);if(d)return d}
- m=t.match(/\\b(\\d{1,2}[- ](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[- ,]+20\\d{2})\\b/i);
+ m=t.match(/\b(\d{1,2}[- ](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[- ,]+20\d{2})\b/i);
  if(m){const d=billDateISO(m[1]);if(d)return d}
  return extractBillDate(t);
 }
+
 function billAmounts(text){
  const clean=String(text).replace(/,/g,'');
  const vals=[...clean.matchAll(/(?:₹|Rs\.?\s*|INR\s*)\s*(\d{1,8}(?:\.\d{1,2})?)/gi)].map(m=>Number(m[1])).filter(n=>n>0);
@@ -284,7 +285,7 @@ async function processAttachedBills(){
    // Boarding passes prove itinerary details, not the fare paid. Never take ad amounts as airfare.
    const amount=boarding?extractClaimAmount(text):extractClaimAmount(text);
    const mode=boarding?'flight':(text.match(/\b(railway|train|flight|airline|air ticket|bus|taxi|cab|hotel|lodging)\b/i)||[])[0]||'';
-   const isTravel=!!boarding||!!route||/railway ticket|e-ticket|boarding pass|train no|pnr|flight ticket|airline|booking category\\s*:\\s*government employee/i.test(text)||/\\b6E[- ]?\\d{3,4}\\b/i.test(text);
+   const isTravel=!!boarding||!!route||/railway ticket|e-ticket|boarding pass|train no|pnr|flight ticket|airline|booking category\s*:\s*government employee/i.test(text)||/\b6E[- ]?\d{3,4}\b/i.test(text);
    let targetId='';
    if(isTravel){addImportedJourney(route,date,amount,mode,file.name,boarding);targetId='journeys'}
    else{addImportedExpense(file.name,date,amount,'Imported from '+file.name+' · verify against original');targetId='expenses'}
