@@ -26,7 +26,7 @@ table{min-width:1300px}th,td{padding:4px}
 </style><script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script></head><body>
 <header><div>KENDRIYA VIDYALAYA SANGATHAN · ZONAL INSTITUTE OF EDUCATION AND TRAINING, MUMBAI</div><h1>TRAVELLING AND DAILY ALLOWANCE BILL</h1><p>Reimbursement claim · Prepared in the structure of the supplied TA BILL.xlsx master</p></header><nav class="tabbar noprint"><button class="tabbtn active" id="billTabButton" onclick="showTab('bill')">TA/DA Reimbursement Bill</button><button class="tabbtn" id="circularTabButton" onclick="showTab('circulars')">Important Circulars</button><button class="tabbtn" id="declarationTabButton" onclick="showTab('declarations')">Self-Declaration Forms</button></nav>
 <main class="wrap" id="billContent">
-<div class="actions noprint"><button onclick="renderPrintSheet();window.print()">Clean Sheet Print · Original TA Bill Format</button><button class="light" onclick="downloadOriginalExcel()">Download Excel · Original TA Bill Format</button><button class="light" onclick="backup()">Download claim backup</button><label class="light" style="padding:9px 12px;border-radius:7px;cursor:pointer">Import backup <input hidden type="file" accept=".json" onchange="restore(event)"></label><button class="light" onclick="addJourney()">+ Journey row</button><button class="light" onclick="addDA()">+ DA / stay row</button><button class="light" onclick="addExpense()">+ Actual expense</button></div>
+<div class="actions noprint"><button onclick="printOriginalMasterSheet()">Clean Sheet Print · Original TA Bill Format</button><button class="light" onclick="downloadOriginalExcel()">Download Excel · Original TA Bill Format</button><button class="light" onclick="backup()">Download claim backup</button><label class="light" style="padding:9px 12px;border-radius:7px;cursor:pointer">Import backup <input hidden type="file" accept=".json" onchange="restore(event)"></label><button class="light" onclick="addJourney()">+ Journey row</button><button class="light" onclick="addDA()">+ DA / stay row</button><button class="light" onclick="addExpense()">+ Actual expense</button></div>
 <section class="panel"><h2>Employee particulars and bill details</h2><div class="pad grid">
 <div><label>Name & Designation</label><input id="employee" placeholder="Employee name and designation"></div><div><label>Head quarter</label><input id="hq" placeholder="Headquarters"></div><div><label>Actual Pay (Rs.)</label><input id="pay" placeholder="Pay / Level"></div><div><label>Month of claim</label><input id="month" type="month"></div>
 <div class="wide"><label>Purpose of Journey</label><textarea id="purpose" placeholder="Official purpose of journey"></textarea></div><div><label>Sanction / Tour order reference</label><input id="sanction" placeholder="Order number and date"></div><div><label>Advance T.A. received (Rs.)</label><input id="advance" type="number" min="0" step=".01" value="0" oninput="calc()"></div>
@@ -98,6 +98,39 @@ function renderPrintSheet(){
  cell(50,1,'Certificate to be Furnished by the Controlling Officer','bold');cell(51,1,"Certified that the journey was performed in Sangathan's interest.");cell(52,1,'Certified that the claim for personal effects is reasonable.');cell(53,1,'Certified that the journey for which T.A./D.A. has been claimed in the present bill were');cell(54,1,'actually performed by the officer concerned in the interest of the Sangathan');cell(56,1,'Dated : ___________');cell(58,1,'Signature : ______________________');cell(61,1,'Designation : Director');cell(61,5,'KVS ZIET Mumbai');
  const cells=[];for(let r=1;r<=61;r++)for(let col=1;col<=25;col++){if(covered.has(r+','+col))continue;let d=vals[r+','+col]||{r,c:col,v:'',cs:1,rs:1,cl:''};let div=document.createElement('div');div.className='sheet-cell '+(d.cl||'');div.dataset.row=d.r;div.dataset.col=d.c;div.style.gridColumn=d.c+' / span '+d.cs;div.style.gridRow=d.r+' / span '+d.rs;div.textContent=d.v;cells.push(div)}
  grid.replaceChildren(...cells);
+}
+
+
+async function printOriginalMasterSheet(){
+ const printWindow=window.open('','_blank');
+ if(!printWindow){alert('Please allow pop-ups to print the original TA Bill master sheet.');return}
+ try{
+  if(!window.XLSX)throw new Error('Excel workbook reader did not load. Refresh and retry.');
+  renderPrintSheet();
+  const templateUrl='https://raw.githubusercontent.com/taprimaryzietmumbai-kjrd/Travelling-Bill-Reimbursement-app/main/TA%20BILL%20BLANK%201.xlsx';
+  const response=await fetch(templateUrl,{cache:'no-store'});
+  if(!response.ok)throw new Error('The master workbook could not be loaded ('+response.status+').');
+  const wb=XLSX.read(await response.arrayBuffer(),{type:'array',cellStyles:true,cellFormula:true});
+  const ws=wb.Sheets[wb.SheetNames[0]];
+  if(!ws)throw new Error('The master workbook has no printable worksheet.');
+  document.querySelectorAll('#sheetGrid .sheet-cell').forEach(el=>{
+   const address=XLSX.utils.encode_cell({r:Number(el.dataset.row)-1,c:Number(el.dataset.col)-1});
+   const value=el.textContent;
+   if(value==='')return;
+   const old=ws[address]||{};
+   const numeric=/^-?\d+(?:\.\d+)?$/.test(value.trim());
+   ws[address]={...old,v:numeric?Number(value):value,t:numeric?'n':'s'};
+  });
+  const html=XLSX.utils.sheet_to_html(ws,{id:'originalKvsTaBill'});
+  printWindow.document.open();
+  printWindow.document.write('<!doctype html><html><head><meta charset="utf-8"><title>KVS TA/DA Bill</title><style>@page{size:A4 landscape;margin:8mm}*{box-sizing:border-box}html,body{margin:0;padding:0;color:#111;font:9px Arial,sans-serif}body{width:100%}table{border-collapse:collapse;table-layout:auto;width:100%;max-width:100%}td,th{border:1px solid #222;padding:3px;vertical-align:middle;white-space:pre-wrap;overflow-wrap:anywhere}tr{break-inside:avoid}#originalKvsTaBill{width:100%}@media screen{body{padding:12px;background:#eee}table{background:white;box-shadow:0 1px 6px #999}}@media print{html,body{width:100%;height:auto}table{width:100%;box-shadow:none}thead{display:table-header-group}}</style></head><body>'+html+'</body></html>');
+  printWindow.document.close();
+  printWindow.onload=()=>{printWindow.focus();printWindow.print()};
+ }catch(err){
+  printWindow.close();
+  console.error(err);
+  alert('Original master-sheet print failed: '+(err.message||err));
+ }
 }
 
 async function downloadOriginalExcel(){
